@@ -8,6 +8,8 @@ const globalErrorEl=document.querySelector('#global-error');
 const resultsEl=document.querySelector('#results');
 const finalEl=document.querySelector('#final-answer');
 const analysisGridEl=document.querySelector('#analysis-grid');
+const finalTruncatedEl=document.querySelector('#final-truncated');
+const TRUNCATED_TEXT='⚠ 출력 한도(MAX_OUTPUT_TOKENS)에 도달해 답변 끝부분이 잘렸을 수 있습니다.';
 let providerState=[];
 
 function errorText(error){
@@ -41,9 +43,11 @@ async function testProvider(id,button,badge,detail){
 }
 function showGlobal(text){globalErrorEl.textContent=text;globalErrorEl.hidden=false;}
 function renderResults(data){
+  const truncated=new Set(data.truncated||[]);
   resultsEl.hidden=false;finalEl.textContent=data.final||'최종 종합이 생성되지 않았습니다.';analysisGridEl.replaceChildren();
+  finalTruncatedEl.textContent=TRUNCATED_TEXT;finalTruncatedEl.hidden=!(data.final&&truncated.has('synthesis'));
   const labels={gemini:'Gemini 독립 분석',groq:'Groq 독립 분석',openrouter:'OpenRouter 독립 분석',synthesis:'최종 종합'};
-  ['gemini','groq','openrouter'].forEach(id=>{const card=document.createElement('article');card.className=`panel analysis-card ${data.errors?.[id]?'error':''}`;const h=document.createElement('h3');h.textContent=labels[id];const body=document.createElement('div');body.className='answer';body.textContent=data.errors?.[id]?errorText(data.errors[id]):data.analyses?.[id]||'결과 없음';card.append(h,body);analysisGridEl.append(card);});
+  ['gemini','groq','openrouter'].forEach(id=>{const card=document.createElement('article');card.className=`panel analysis-card ${data.errors?.[id]?'error':''}`;const h=document.createElement('h3');h.textContent=labels[id];card.append(h);if(!data.errors?.[id]&&truncated.has(id)){const note=document.createElement('p');note.className='truncated-note';note.textContent=TRUNCATED_TEXT;card.append(note);}const body=document.createElement('div');body.className='answer';body.textContent=data.errors?.[id]?errorText(data.errors[id]):data.analyses?.[id]||'결과 없음';card.append(body);analysisGridEl.append(card);});
   if(data.errors?.synthesis)showGlobal(`최종 종합 오류\n${errorText(data.errors.synthesis)}`);
   resultsEl.scrollIntoView({behavior:'smooth',block:'start'});
 }

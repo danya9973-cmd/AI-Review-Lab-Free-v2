@@ -40,6 +40,14 @@ class ProviderError(Exception):
 
 
 @dataclass(frozen=True)
+class Completion:
+    """Generated text plus whether the provider stopped at the output-token limit."""
+
+    text: str
+    truncated: bool = False
+
+
+@dataclass(frozen=True)
 class ProviderConfig:
     key: str
     model: str
@@ -124,8 +132,28 @@ class BaseProvider:
             response_excerpt=_safe_excerpt(body),
         )
 
-    def generate(self, prompt: str) -> str:
+    def _completion(self, text: str, finish_reason: str, truncated: bool) -> Completion:
+        if not text:
+            if truncated:
+                raise ProviderError(
+                    self.name,
+                    "출력 토큰 한도에 도달해 답변 텍스트가 생성되지 않았습니다.",
+                    error_type="output_truncated",
+                    hint="추론형 모델은 추론 과정에도 출력 토큰을 사용합니다. .env의 MAX_OUTPUT_TOKENS를 늘려 보세요.",
+                )
+            raise ProviderError(
+                self.name,
+                "빈 응답을 받았습니다.",
+                error_type="empty_response",
+                hint=f"종료 사유: {finish_reason}" if finish_reason else "",
+            )
+        return Completion(text=text, truncated=truncated)
+
+    def complete(self, prompt: str) -> Completion:
         raise NotImplementedError
+
+    def generate(self, prompt: str) -> str:
+        return self.complete(prompt).text
 
 
 class GeminiProvider(BaseProvider):
@@ -136,7 +164,7 @@ class GeminiProvider(BaseProvider):
     default_model = "gemini-3.5-flash-lite"
     enable_env = "ENABLE_GEMINI"
 
-    def generate(self, prompt: str) -> str:
+    def complete(self, prompt: str) -> Completion:
         self._ensure_ready()
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.config.model}:generateContent"
         try:
@@ -154,13 +182,14 @@ class GeminiProvider(BaseProvider):
         if not response.ok:
             self._raise_http_error(response)
         try:
-            candidates = response.json()["candidates"]
-            text = "\n".join(part.get("text", "") for part in candidates[0]["content"]["parts"]).strip()
-        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            candidate = response.json()["candidates"][0]
+            # A candidate cut off by MAX_TOKENS (or blocked) may have no content/parts at all.
+            parts = (candidate.get("content") or {}).get("parts") or []
+            text = "\n".join(part.get("text", "") for part in parts).strip()
+            finish_reason = str(candidate.get("finishReason") or "")
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
             raise ProviderError(self.name, "응답에서 텍스트를 찾지 못했습니다.", error_type="invalid_response", response_excerpt=_safe_excerpt(response.text)) from exc
-        if not text:
-            raise ProviderError(self.name, "빈 응답을 받았습니다.", error_type="empty_response")
-        return text
+        return self._completion(text, finish_reason, truncated=finish_reason == "MAX_TOKENS")
 
 
 class OpenAICompatibleProvider(BaseProvider):
@@ -169,7 +198,7 @@ class OpenAICompatibleProvider(BaseProvider):
     def headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.config.key}", "Content-Type": "application/json"}
 
-    def generate(self, prompt: str) -> str:
+    def complete(self, prompt: str) -> Completion:
         self._ensure_ready()
         try:
             response = self.session.post(
@@ -191,12 +220,13 @@ class OpenAICompatibleProvider(BaseProvider):
         if not response.ok:
             self._raise_http_error(response)
         try:
-            text = response.json()["choices"][0]["message"]["content"].strip()
+            choice = response.json()["choices"][0]
+            # Reasoning models can spend the whole budget on reasoning and return null content.
+            text = (choice["message"].get("content") or "").strip()
+            finish_reason = str(choice.get("finish_reason") or "")
         except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
             raise ProviderError(self.name, "응답에서 텍스트를 찾지 못했습니다.", error_type="invalid_response", response_excerpt=_safe_excerpt(response.text)) from exc
-        if not text:
-            raise ProviderError(self.name, "빈 응답을 받았습니다.", error_type="empty_response")
-        return text
+        return self._completion(text, finish_reason, truncated=finish_reason == "length")
 
 
 class GroqProvider(OpenAICompatibleProvider):
@@ -204,7 +234,7 @@ class GroqProvider(OpenAICompatibleProvider):
     label = "Groq"
     key_env = "GROQ_API_KEY"
     model_env = "GROQ_MODEL"
-    default_model = "lopenai/gpt-oss-20b"
+    default_model = "openai/gpt-oss-20b"
     enable_env = "ENABLE_GROQ"
     api_url = "https://api.groq.com/openai/v1/chat/completions"
 

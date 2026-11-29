@@ -2,12 +2,22 @@ from __future__ import annotations
 
 import os
 import time
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 
 from council import expected_calls, run_council
 from providers import ProviderError, build_providers
+
+
+LOCAL_HOSTNAMES = {"127.0.0.1", "localhost"}
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+SAME_SITE_FETCH = {"same-origin", "none"}
+
+
+def _forbidden(message: str, error_type: str):
+    return jsonify(ok=False, error={"message": message, "error_type": error_type}), 403
 
 
 def create_app(test_config: dict | None = None) -> Flask:
@@ -18,6 +28,23 @@ def create_app(test_config: dict | None = None) -> Flask:
         app.config.update(test_config)
     providers = build_providers()
     app.extensions["providers"] = providers
+
+    @app.before_request
+    def enforce_local_origin():
+        # Binding to 127.0.0.1 alone does not stop DNS rebinding (attacker domain -> 127.0.0.1),
+        # so the Host header must also name the loopback interface.
+        if urlsplit(f"//{request.host}").hostname not in LOCAL_HOSTNAMES:
+            return _forbidden("허용되지 않은 Host 헤더입니다. 127.0.0.1 또는 localhost로 접속하세요.", "forbidden_host")
+        if request.method in SAFE_METHODS:
+            return None
+        # Block cross-site POSTs (e.g. a web page silently burning free-tier quota).
+        # Browsers always send Origin/Sec-Fetch-Site on POST; non-browser clients may omit them.
+        origin = request.headers.get("Origin")
+        if origin is not None and origin != request.host_url.rstrip("/"):
+            return _forbidden("다른 출처에서 보낸 요청은 허용되지 않습니다.", "forbidden_origin")
+        if request.headers.get("Sec-Fetch-Site", "same-origin") not in SAME_SITE_FETCH:
+            return _forbidden("다른 사이트에서 보낸 요청은 허용되지 않습니다.", "forbidden_origin")
+        return None
 
     @app.after_request
     def security_headers(response):
