@@ -15,6 +15,18 @@ CONFIG_DIR = Path.home() / "Library" / "Application Support" / APP_NAME
 CONFIG_FILE = CONFIG_DIR / ".env"
 
 
+def _repository_env() -> Path | None:
+    """The project .env next to a freshly built app (repo/dist/AIReviewLab.app/Contents/MacOS/...)."""
+    if not getattr(sys, "frozen", False):
+        return Path(__file__).resolve().parent / ".env"
+    parents = Path(sys.executable).resolve().parents
+    # Only meaningful while the app still sits in the repository's dist/ folder; once moved
+    # (e.g. to /Applications or a shallow path) there is no repository to fall back to.
+    if len(parents) > 4 and parents[3].name == "dist":
+        return parents[4] / ".env"
+    return None
+
+
 def load_desktop_environment() -> None:
     """Load secrets from the user's private Application Support directory."""
     if CONFIG_FILE.exists():
@@ -29,12 +41,11 @@ def load_desktop_environment() -> None:
 
         # A freshly built personal app can run directly from this repository's
         # dist folder before it is moved to Applications.
-        if getattr(sys, "frozen", False):
-            repository_env = Path(sys.executable).resolve().parents[4] / ".env"
-            if repository_env.exists():
-                load_dotenv(repository_env, override=True)
-        else:
-            load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
+        repository_env = _repository_env()
+        if repository_env and repository_env.exists():
+            load_dotenv(repository_env, override=True)
+    # The web UI's "open settings" / "reload settings" buttons act on this file.
+    os.environ["AI_REVIEW_LAB_CONFIG_FILE"] = str(CONFIG_FILE)
     os.environ["HOST"] = "127.0.0.1"
     os.environ["PORT"] = "0"
     os.environ["DEBUG"] = "false"
@@ -46,8 +57,9 @@ def main() -> None:
     from werkzeug.serving import make_server
 
     # Import after loading the private environment so provider clients receive keys.
-    from app import app as flask_app
+    from app import create_app
 
+    flask_app = create_app()
     server = make_server("127.0.0.1", 0, flask_app, threaded=True)
     port = server.socket.getsockname()[1]
     ready_file_value = os.getenv("AI_REVIEW_LAB_READY_FILE", "").strip()
@@ -63,6 +75,8 @@ def main() -> None:
         else:
             import webview
 
+            # Needed for the "Markdown 저장" button.
+            webview.settings["ALLOW_DOWNLOADS"] = True
             webview.create_window(
                 APP_NAME,
                 f"http://127.0.0.1:{port}",
