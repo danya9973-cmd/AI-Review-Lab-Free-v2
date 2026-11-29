@@ -1,5 +1,13 @@
 # 변경사항 요약
 
+## 안정성·품질·보안 개선
+
+- Groq 기본 모델명 오타(`lopenai/gpt-oss-20b`)를 `openai/gpt-oss-20b`로 수정하고, 기본 모델이 `.env.example`과 일치하는지 테스트로 검사합니다.
+- macOS 앱을 다시 빌드해도 기존 앱 설정(`~/Library/Application Support/AI Review Lab/.env`)을 덮어쓰지 않습니다. `OVERWRITE_APP_CONFIG=1`일 때만 백업 후 교체합니다.
+- 공급자 응답이 출력 토큰 한도에 걸려 잘리면 감지해 화면과 종합 프롬프트에 표시합니다. 추론에 토큰을 모두 써서 본문이 비면 `output_truncated` 오류와 조치 힌트를 보여줍니다.
+- 최종 종합에는 세 분석을 공급자 이름 없이 A/B/C로, 무작위 순서로 전달해 자기 답 편애를 줄였습니다.
+- `Host` 헤더 검사로 DNS 리바인딩을, `Origin`/`Sec-Fetch-Site` 검사로 다른 사이트의 POST 요청을 차단합니다.
+
 ## macOS Personal App
 
 - 현재 Flask UI를 독립 macOS 창으로 여는 `desktop.py`를 추가했습니다.

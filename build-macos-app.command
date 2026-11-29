@@ -19,9 +19,20 @@ if [[ ! -d .venv ]]; then
 fi
 
 CONFIG_DIR="$HOME/Library/Application Support/AI Review Lab"
+CONFIG_FILE="$CONFIG_DIR/.env"
 if [[ "${SKIP_CONFIG_COPY:-0}" != "1" ]]; then
   mkdir -p "$CONFIG_DIR"
-  install -m 600 .env "$CONFIG_DIR/.env"
+  if [[ ! -f "$CONFIG_FILE" ]]; then
+    install -m 600 .env "$CONFIG_FILE"
+  elif [[ "${OVERWRITE_APP_CONFIG:-0}" == "1" ]]; then
+    BACKUP_FILE="$CONFIG_FILE.bak-$(date +%Y%m%d-%H%M%S)"
+    install -m 600 "$CONFIG_FILE" "$BACKUP_FILE"
+    install -m 600 .env "$CONFIG_FILE"
+    echo "앱 설정을 프로젝트 .env로 덮어썼습니다. 이전 설정 백업: $BACKUP_FILE"
+  else
+    echo "기존 앱 설정을 유지합니다: $CONFIG_FILE"
+    echo "프로젝트 .env로 덮어쓰려면 OVERWRITE_APP_CONFIG=1 ./build-macos-app.command 로 실행하세요."
+  fi
 fi
 
 export PYINSTALLER_CONFIG_DIR="$PROJECT_DIR/.pyinstaller"
@@ -39,5 +50,5 @@ export PYINSTALLER_CONFIG_DIR="$PROJECT_DIR/.pyinstaller"
 
 echo
 echo "빌드 완료: $PROJECT_DIR/dist/AIReviewLab.app"
-echo "API 설정: $CONFIG_DIR/.env"
+echo "API 설정: $CONFIG_FILE"
 open -R "$PROJECT_DIR/dist/AIReviewLab.app" || true
