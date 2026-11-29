@@ -1,0 +1,3 @@
+# Native macOS window (desktop.py). Not needed for the browser version (app.py).
+-r requirements.txt
+pywebview>=5,<7

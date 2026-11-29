@@ -26,32 +26,50 @@
         <div><p class="eyebrow">CONNECTIONS</p><h2 id="provider-title">공급자 연결 상태</h2></div>
         <div class="call-count"><span>예상 호출</span><strong id="expected-calls">—</strong></div>
       </div>
+      <div id="setup" class="setup-box" hidden>
+        <strong id="setup-title">설정이 필요합니다</strong>
+        <ul id="setup-list"></ul>
+        <p class="setup-path">설정 파일: <code id="config-path"></code></p>
+        <div class="setup-actions">
+          <button id="open-config" type="button" class="secondary-btn">설정 파일 열기</button>
+          <button id="reload-config" type="button" class="secondary-btn">설정 다시 불러오기</button>
+        </div>
+        <p class="setup-help">API 키를 입력하고 저장한 뒤 <b>설정 다시 불러오기</b>를 누르세요. 키는 이 파일에만 저장되며 브라우저로 전송되지 않습니다.</p>
+      </div>
       <div id="providers" class="provider-grid" aria-live="polite"></div>
-      <p class="flow" id="workflow">독립 분석 3회 + 최종 종합 1회</p>
+      <p class="flow"><span id="workflow">독립 분석 3회 + 최종 종합 1회</span> · <button id="show-setup" type="button" class="link-btn">설정 파일</button></p>
     </section>
 
     <section class="panel ask-panel">
       <label for="question">검토할 질문 또는 문제</label>
       <textarea id="question" maxlength="12000" placeholder="예: 이 기술 제안의 위험과 더 나은 실행 순서를 검토해 주세요."></textarea>
       <div class="actions">
-        <span id="char-count">0 / 12,000자</span>
-        <button id="run" type="button">4단계 검토 시작</button>
+        <span><span id="char-count">0 / 12,000자</span><span class="shortcut"> · ⌘/Ctrl + Enter로 실행</span></span>
+        <button id="run" type="button" disabled>4단계 검토 시작</button>
       </div>
-      <div id="progress" class="progress" hidden><span></span><p>세 공급자가 독립적으로 분석 중입니다…</p></div>
-      <div id="global-error" class="error-box" hidden></div>
+      <div id="progress" class="progress" hidden aria-live="polite"><span></span><p id="progress-text">세 공급자가 독립적으로 분석 중입니다…</p></div>
+      <ol id="progress-steps" class="progress-steps" hidden></ol>
+      <div id="global-error" class="error-box" role="alert" hidden></div>
     </section>
 
     <section id="results" class="results" hidden>
+      <div id="result-notices"></div>
       <article class="panel final-card">
-        <p class="eyebrow">FINAL SYNTHESIS</p>
-        <h2>최종 종합</h2>
+        <div class="final-head">
+          <div><p class="eyebrow">FINAL SYNTHESIS</p><h2>최종 종합</h2><p id="final-model" class="card-model"></p></div>
+          <div class="result-actions">
+            <button id="copy-final" type="button" class="secondary-btn">복사</button>
+            <button id="export-md" type="button" class="secondary-btn">Markdown 저장</button>
+          </div>
+        </div>
         <p id="final-truncated" class="truncated-note" hidden></p>
-        <div id="final-answer" class="answer"></div>
+        <div id="final-answer" class="answer markdown"></div>
       </article>
       <div id="analysis-grid" class="analysis-grid"></div>
     </section>
   </main>
   <footer>로컬 전용 · 127.0.0.1 바인딩 · 무료 한도와 모델 제공 여부는 공급자 정책에 따라 달라질 수 있습니다.</footer>
+  <script src="{{ url_for('static', filename='markdown.js') }}" defer></script>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>

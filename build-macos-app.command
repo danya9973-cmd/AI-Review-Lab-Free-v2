@@ -38,7 +38,8 @@ fi
 export PYINSTALLER_CONFIG_DIR="$PROJECT_DIR/.pyinstaller"
 
 .venv/bin/python -m pip install -r requirements-build.txt
-.venv/bin/pyinstaller \
+# Run PyInstaller as a module: the .venv/bin/pyinstaller wrapper breaks if the project folder moves.
+.venv/bin/python -m PyInstaller \
   --noconfirm \
   --clean \
   --windowed \
@@ -46,6 +47,7 @@ export PYINSTALLER_CONFIG_DIR="$PROJECT_DIR/.pyinstaller"
   --osx-bundle-identifier "com.digeum.aireviewlab" \
   --add-data "templates:templates" \
   --add-data "static:static" \
+  --add-data ".env.example:." \
   desktop.py
 
 echo
